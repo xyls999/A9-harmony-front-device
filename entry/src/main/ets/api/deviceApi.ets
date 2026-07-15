@@ -1,139 +1,117 @@
-/**
- * 设备控制 API · 对接设备端网关
- * 策略: HTTP 优先，失败降级到 MockData
- */
-import { Device, DeviceType, DeviceStatus, ControlParams } from './types';
-import { MockData } from '../mock/mockData';
+import { ControlParams, Device, DeviceStatus, DeviceType } from './types';
+import { normalizeDevice } from './adapter';
 import { Http } from './http';
+import { AuthApi, AppUserAccount } from './authApi';
 
-interface DeviceControlResponse {
-  success: boolean;
-  device: Device;
-}
+type Json = Record<string, Object>;
 
-interface ControlRequestBody {
+interface ControlRequest {
   action: string;
-  params: ControlParams;
+  value?: number;
+  mode?: string;
+  direction?: number;
+  speed?: number;
+  position?: number;
+  brightness?: number;
+  temperature?: number;
+}
+interface ToggleRequest { isOn: boolean; }
+interface DoorRequest { action: string; deviceId: string; }
+
+function offlineDevice(id: string, name: string, type: DeviceType, room: string): Device {
+  return {
+    id, name, type, room,
+    status: DeviceStatus.OFFLINE,
+    icon: type === DeviceType.FAN ? $r('sys.symbol.fan_fill_1')
+      : type === DeviceType.AC ? $r('sys.symbol.air_fill')
+        : type === DeviceType.DOOR ? $r('sys.symbol.lock')
+          : type === DeviceType.ALARM ? $r('sys.symbol.bell_fill')
+            : type === DeviceType.CURTAIN ? $r('sys.symbol.lock_open_fill')
+              : $r('sys.symbol.lightbulb'),
+    primaryValue: null,
+    isOn: false,
+    online: false
+  };
 }
 
-interface ToggleRequestBody {
-  isOn: boolean;
-}
-
-interface AddDeviceRequestBody {
-  id: string;
-  name: string;
-  type: DeviceType;
-  room: string;
-  icon: string;
-  primaryValue: number;
-}
+const DEVICE_INVENTORY: Device[] = [
+  offlineDevice('light_01', '客厅主灯', DeviceType.LIGHT, '客厅'),
+  offlineDevice('light_05', '客厅氛围灯', DeviceType.LIGHT, '客厅'),
+  offlineDevice('ac_01', '客厅空调', DeviceType.AC, '客厅'),
+  offlineDevice('door_01', '客厅大门', DeviceType.DOOR, '客厅'),
+  offlineDevice('alarm_01', '蜂鸣警报', DeviceType.ALARM, '客厅'),
+  offlineDevice('light_02', '厨房灯', DeviceType.LIGHT, '厨房'),
+  offlineDevice('light_04', '卫生间灯', DeviceType.LIGHT, '卫生间'),
+  offlineDevice('fan_02', '换气扇', DeviceType.FAN, '卫生间'),
+  offlineDevice('light_03', '卧室灯', DeviceType.LIGHT, '卧室'),
+  offlineDevice('curtain_01', '智能窗帘', DeviceType.CURTAIN, '卧室')
+];
 
 export class DeviceApi {
-  /** 获取全部设备列表 */
+  private static visibleDevices(devices: Device[]): Device[] {
+    if (Http.isOfflineMode()) return devices;
+    const user: AppUserAccount | null = AuthApi.getCurrentUser();
+    if (!user || !user.allowed) return [];
+    if (user.role === 'admin' || user.role === 'core') return devices;
+    return devices.filter((device: Device): boolean => user.allowedDevices.includes(device.id));
+  }
+
+  static getInventory(): Device[] {
+    return DeviceApi.visibleDevices(DEVICE_INVENTORY);
+  }
+
   static async getDevices(): Promise<Device[]> {
-    const remote = await Http.get('/api/devices');
-    if (remote) {
-      try {
-        return JSON.parse(remote) as Device[];
-      } catch (e) {
-        // 解析失败降级
-      }
+    const raw = await Http.get('/api/devices');
+    if (!raw) return DeviceApi.visibleDevices(DEVICE_INVENTORY);
+    try {
+      const remote = (JSON.parse(raw) as Json[]).map((item: Json) => normalizeDevice(item));
+      return DeviceApi.visibleDevices(remote);
+    } catch (_) {
+      return DeviceApi.visibleDevices(DEVICE_INVENTORY);
     }
-    return MockData.devices;
   }
 
-  /** 获取单个设备详情 */
   static async getDevice(id: string): Promise<Device | undefined> {
-    const all = await DeviceApi.getDevices();
-    return all.find(d => d.id === id);
+    return (await DeviceApi.getDevices()).find((item: Device) => item.id === id);
   }
 
-  /** 控制设备 */
   static async control(id: string, action: string, params: ControlParams): Promise<boolean> {
-    const body: ControlRequestBody = { action, params };
-    const respText = await Http.post(`/api/devices/${id}/control`, body);
-    if (respText) {
-      try {
-        const resp = JSON.parse(respText) as DeviceControlResponse;
-        if (resp.success) return true;
-      } catch (e) {
-        // 降级
-      }
+    if (!DeviceApi.isAllowed(id)) return false;
+    const body: ControlRequest = { action };
+    if (params.value !== undefined) {
+      if (action === 'position') body.position = params.value;
+      else if (action === 'set_brightness') body.brightness = params.value;
+      else if (action === 'set_temp') body.temperature = params.value;
+      else if (action === 'forward' || action === 'reverse' || action === 'set_speed') body.speed = params.value;
+      else body.value = params.value;
     }
-    const dev = MockData.devices.find(d => d.id === id);
-    if (dev) {
-      if (action === 'set_speed' || action === 'set_temp' || action === 'set_brightness') {
-        dev.primaryValue = params.value as number;
-      }
-      if (action === 'set_mode' && dev.mode !== undefined) {
-        dev.mode = params.mode as string;
-      }
-    }
-    return true;
+    if (params.mode !== undefined) body.mode = params.mode;
+    if (params.direction !== undefined) body.direction = params.direction;
+    if (params.speed !== undefined) body.speed = params.speed;
+    const raw = await Http.post(`/api/devices/${id}/control`, body);
+    if (!raw) return false;
+    try { return (JSON.parse(raw) as Json).success === true; } catch (_) { return false; }
   }
 
-  /** 开关设备 */
   static async toggle(id: string, isOn: boolean): Promise<boolean> {
-    const body: ToggleRequestBody = { isOn };
-    const respText = await Http.post(`/api/devices/${id}/toggle`, body);
-    if (respText) {
-      try {
-        const resp = JSON.parse(respText) as DeviceControlResponse;
-        if (resp.success) return true;
-      } catch (e) {
-        // 降级
-      }
-    }
-    const dev = MockData.devices.find(d => d.id === id);
-    if (dev) dev.isOn = isOn;
-    return true;
+    if (!DeviceApi.isAllowed(id)) return false;
+    const body: ToggleRequest = { isOn };
+    const raw = await Http.post(`/api/devices/${id}/toggle`, body);
+    if (!raw) return false;
+    try { return (JSON.parse(raw) as Json).success === true; } catch (_) { return false; }
   }
 
-  /** 门禁开锁 */
-  static async unlockDoor(id: string, pin: string): Promise<boolean> {
-    if (!pin) return false;
-    await DeviceApi.toggle(id, true);
-    setTimeout(() => { DeviceApi.toggle(id, false); }, 8000);
-    return true;
+  static async door(action: 'open' | 'close' | 'query'): Promise<boolean> {
+    if (!DeviceApi.isAllowed('door_01')) return false;
+    const body: DoorRequest = { action, deviceId: 'door_01' };
+    const raw = await Http.post('/api/door/control', body);
+    if (!raw) return false;
+    try { return (JSON.parse(raw) as Json).success === true; } catch (_) { return false; }
   }
 
-  /** 添加设备 */
-  static async addDevice(device: Device): Promise<boolean> {
-    const body: AddDeviceRequestBody = {
-      id: device.id, name: device.name, type: device.type,
-      room: device.room, icon: 'lightbulb', primaryValue: device.primaryValue
-    };
-    const respText = await Http.post('/api/devices', body);
-    if (respText) {
-      try {
-        const resp = JSON.parse(respText) as DeviceControlResponse;
-        if (resp.success) return true;
-      } catch (e) {
-        // 降级
-      }
-    }
-    MockData.devices.push(device);
-    return true;
-  }
-
-  /** 移除设备 */
-  static async removeDevice(id: string): Promise<boolean> {
-    const idx = MockData.devices.findIndex(d => d.id === id);
-    if (idx >= 0) MockData.devices.splice(idx, 1);
-    return true;
-  }
-
-  /** 生成新设备 ID */
-  static genId(type: string): string {
-    const prefix = type + '_';
-    let max = 0;
-    MockData.devices.forEach(d => {
-      if (d.id.startsWith(prefix)) {
-        const num = parseInt(d.id.substring(prefix.length), 10);
-        if (num > max) max = num;
-      }
-    });
-    return prefix + (max + 1);
+  private static isAllowed(id: string): boolean {
+    const user: AppUserAccount | null = AuthApi.getCurrentUser();
+    if (!user || !user.allowed) return false;
+    return user.role === 'admin' || user.role === 'core' || user.allowedDevices.includes(id);
   }
 }

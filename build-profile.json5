@@ -7,11 +7,11 @@
         "material": {
           "certpath": "C:\\Users\\xyls\\.ohos\\config\\default_Harmon_uhZyrA6v00g9E33i1ehbXYWJA8Hm9xVbSkIFlQ4vMHU=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001BB5B7F550298F9E90EA53E5933E99FA40F3B59688370F85796F5ADC4ACA5399EE2620DBFB3F5FB3",
+          "keyPassword": "0000001AEB6FE79026C585CF57A4D02D8222365EE2EC377F2F332DB6712D2E6E7320D38D429544F9BC7B",
           "profile": "C:\\Users\\xyls\\.ohos\\config\\default_Harmon_uhZyrA6v00g9E33i1ehbXYWJA8Hm9xVbSkIFlQ4vMHU=.p7b",
           "signAlg": "SHA256withECDSA",
           "storeFile": "C:\\Users\\xyls\\.ohos\\config\\default_Harmon_uhZyrA6v00g9E33i1ehbXYWJA8Hm9xVbSkIFlQ4vMHU=.p12",
-          "storePassword": "0000001BC85B034F74C52FB86377D3E151E6F7AAB944261810BF35C704E425B7AD6F8EBA3E35AECB5CDC02"
+          "storePassword": "0000001AB0AB8CFA5B85330C3ED2E43228D7E31A7701236F84FAEF7030235AF675E7E8C3E60A92F6AF2A"
         }
       }
     ],

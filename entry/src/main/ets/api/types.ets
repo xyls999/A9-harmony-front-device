@@ -1,20 +1,11 @@
-/**
- * 数据模型定义 · 智能家居 App 前端数据契约
- * agent3 审核: 所有页面只依赖这些类型，不直接依赖后端结构
- */
-
-// ============ 图标约定 ============
-// 图标使用 HarmonyOS 原生 SymbolGlyph 系统图标库（sys.symbol.xxx）
-// icon 字段类型为 Resource，由 $r('sys.symbol.xxx') 返回
-// 渲染时用 SymbolGlyph(icon).fontColor([color]) 组件
-
-// ============ 设备 ============
+/** A9 智慧家居后端 v5 前端数据契约。离线数据必须保持 null。 */
 export enum DeviceType {
   FAN = 'fan',
   AC = 'ac',
   DOOR = 'door',
   LIGHT = 'light',
-  CAMERA = 'camera'
+  ALARM = 'alarm',
+  CURTAIN = 'curtain'
 }
 
 export enum DeviceStatus {
@@ -29,48 +20,35 @@ export interface Device {
   type: DeviceType;
   status: DeviceStatus;
   room: string;
-  /** SymbolGlyph 系统图标资源，如 $r('sys.symbol.fan_fill_1') */
   icon: Resource;
-  /** 风扇: 0-3 档位 / 空调: 温度 / 门禁: 0关1开 / 灯光: 0-100亮度 */
-  primaryValue: number;
-  /** 开关状态 */
+  primaryValue: number | null;
   isOn: boolean;
-  /** 二级参数：空调模式等 */
   mode?: string;
-  /** 电量百分比（电池设备） */
-  battery?: number;
+  online: boolean;
 }
 
-// ============ 设备控制参数 ============
 export interface ControlParams {
   value?: number;
   mode?: string;
+  direction?: number;
+  speed?: number;
 }
 
-// ============ 传感器 ============
 export enum SensorType {
-  TEMPERATURE = 'temperature',   // 温度
-  HUMIDITY = 'humidity',          // 湿度
-  AIR_QUALITY = 'air_quality',    // 空气 PM2.5/CO2
-  ILLUMINANCE = 'illuminance',    // 光照度
-  PIR = 'pir',                    // 人体存在
-  DOOR_WINDOW = 'door_window',    // 门窗
-  SMOKE = 'smoke',                // 烟雾
-  WATER_LEAK = 'water_leak',      // 水浸
-  POWER = 'power',                // 电量能耗
-  WEIGHT = 'weight',              // 体重
-  POSTURE = 'posture'             // 姿态
+  TEMPERATURE = 'temperature',
+  HUMIDITY = 'humidity',
+  SMOKE = 'smoke',
+  HEAT = 'heat',
+  ALARM = 'alarm'
 }
 
 export enum SensorGroup {
   ENVIRONMENT = '环境监测',
-  SECURITY = '安防',
-  ENERGY = '能耗',
-  OTHER = '其他'
+  SECURITY = '安全报警'
 }
 
 export interface SensorReading {
-  value: number;
+  value: number | null;
   unit: string;
   timestamp: number;
 }
@@ -81,122 +59,83 @@ export interface Sensor {
   type: SensorType;
   group: SensorGroup;
   room: string;
-  /** SymbolGlyph 系统图标资源 */
   icon: Resource;
-  current: SensorReading;
-  /** 历史趋势 24h（用于详情页曲线） */
+  current: SensorReading | null;
   history: number[];
-  /** 告警阈值 */
   thresholdMin?: number;
   thresholdMax?: number;
-  /** 通信协议 */
-  protocol: 'wifi' | 'starflash';
-  /** 是否告警 */
+  protocol: 'wifi';
   isAlert: boolean;
-}
-
-// ============ 摄像头/监控 ============
-export interface Camera {
-  id: string;
-  name: string;
-  room: string;
-  status: DeviceStatus;
-  /** 是否正在录像 */
-  isRecording: boolean;
-  /** 分辨率 */
-  resolution: string;
-  /** 预览图（占位用纯色） */
-  previewColor: string;
+  online: boolean;
 }
 
 export interface AlertMessage {
   id: string;
-  source: string;        // 来源设备/传感器
+  source: string;
   content: string;
   level: 'info' | 'warning' | 'danger';
   timestamp: number;
   isRead: boolean;
 }
 
-// ============ 大模型对话 ============
-export enum ChatRole {
-  USER = 'user',
-  ASSISTANT = 'assistant'
-}
-
-export interface ChatMessage {
-  id: string;
-  role: ChatRole;
-  content: string;
-  timestamp: number;
-  /** 是否正在流式输出 */
-  isStreaming?: boolean;
-}
-
-// ============ 用户与服务端 ============
-export interface UserProfile {
-  id: string;
-  nickname: string;
-  homeName: string;
-  memberCount: number;
-  deviceCount: number;
-}
-
-/** 用户资料可更新字段（全部可选） */
-export interface UserProfileUpdate {
-  nickname?: string;
-  homeName?: string;
-  memberCount?: number;
-  deviceCount?: number;
-}
-
-export interface ServerStatus {
-  host: string;
-  port: number;
-  isOnline: boolean;
-  protocol: 'wifi' | 'starflash';
-  latency: number;       // ms
-  cpuUsage: number;      // %
-  memUsage: number;      // %
-  storageUsage: number;  // %
-}
-
-// ============ 路由参数（router.pushUrl 的 params）============
-export interface RouterDeviceParam {
-  deviceId: string;
-}
-export interface RouterSensorParam {
-  sensorId: string;
-}
-export interface RouterCameraParam {
-  cameraId: string;
-}
-
-// ============ 场景 ============
-/** 场景动作：对某设备执行某操作 */
-export interface SceneAction {
-  deviceId: string;
-  isOn: boolean;
-  primaryValue?: number;
-}
-
-export interface Scene {
-  id: string;
+export interface AreaStatus {
+  id?: string;
   name: string;
-  /** SymbolGlyph 系统图标资源 */
-  icon: Resource;
-  color: string;
-  isActive: boolean;
-  /** 该场景触发的设备动作列表 */
-  actions: SceneAction[];
+  ip: string;
+  port: number;
+  deviceType?: string;
+  online: boolean;
+  lastSeen?: string | null;
+  devices?: Device[];
+  sensors?: Sensor[];
 }
 
-// ============ 天气 ============
-export interface Weather {
-  city: string;
-  temp: number;
-  condition: string;
-  humidity: number;
-  /** SymbolGlyph 系统图标资源 */
-  icon: Resource;
+export interface CheckResult {
+  timestamp: string;
+  onlineCount: number;
+  offlineCount: number;
+  areas: AreaStatus[];
+  message: string;
 }
+
+export interface OperationRecord {
+  id: string;
+  deviceName: string;
+  action: string;
+  success: boolean;
+  timestamp: number;
+  message: string;
+}
+
+export interface DeviceOnlineRate { total: number; online: number; offline: number; rate: number; }
+export interface MetricValue { value: number | null; unit: string; online: boolean; is_alert: boolean; threshold: number; }
+export interface KitchenSmoke { smoke_level: number | null; smoke_alarm: boolean | null; online: boolean; description: string | null; }
+export interface KitchenThermal { thermal_mv: number | null; temp_alarm: boolean | null; online: boolean; threshold_mv: number; description: string | null; }
+export interface KitchenAlarm { alarm: number | null; online: boolean; description: string | null; }
+export interface BathroomFan { motor_running: boolean | null; motor_speed: number | null; motor_direction: number | null; online: boolean; direction_label: string | null; }
+export interface BedroomCurtain { position: number | null; moving: boolean | null; homed: boolean | null; close_limit: number | null; open_limit: number | null; online: boolean; }
+export interface LightStat { name: string; room: string; brightness: number | null; is_on: boolean | null; online: boolean; }
+export interface AlarmLinkage { last_kitchen_alarm: number; buzzer_triggered: boolean | null; udp_listening: boolean; events_24h: number; rule: string; }
+
+export interface Stats {
+  timestamp: string;
+  poll_interval_kitchen: number;
+  poll_interval_other: number;
+  device_online_rate: DeviceOnlineRate;
+  area_connectivity: Record<string, AreaStatus>;
+  living_temperature: MetricValue;
+  living_humidity: MetricValue;
+  kitchen_smoke: KitchenSmoke;
+  kitchen_thermal: KitchenThermal;
+  kitchen_alarm: KitchenAlarm;
+  bathroom_fan: BathroomFan;
+  bedroom_curtain: BedroomCurtain;
+  all_lights: Record<string, LightStat>;
+  alarm_linkage: AlarmLinkage;
+}
+
+export enum ChatRole { USER = 'user', ASSISTANT = 'assistant' }
+export interface ChatMessage { id: string; role: ChatRole; content: string; timestamp: number; isStreaming?: boolean; }
+export interface RagStats { exactCommands: number; documents: number; available: boolean; }
+export interface RouterDeviceParam { deviceId: string; }
+export interface RouterSensorParam { sensorId: string; }

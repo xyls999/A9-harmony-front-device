@@ -13,7 +13,7 @@
  *        配合 .animation({ duration: 200, curve: Curve.EaseInOut })
  */
 export class TapEffect {
-  static readonly PRESSED: number = 0.98;
+  static readonly PRESSED: number = 0.965;
   static readonly NORMAL: number = 1.0;
-  static readonly DURATION: number = 200;
+  static readonly DURATION: number = 160;
 }

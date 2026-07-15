@@ -1,74 +1,105 @@
-/**
- * 智能家居 App 配色系统 · 经典鸿蒙浅色风格
- * 纯白卡片 + 浅灰背景 + 鸿蒙系统蓝主色
- * 参考: 华为智慧生活 / 米家 11.0 / HarmonyOS 设计规范
- */
-
+/** 明日家居青蓝夜间与鼠尾草白天视觉令牌。 */
 export class AppColors {
-  /** ===== 背景层（纯白 + 浅灰，无深色玻璃） ===== */
-  static readonly BG_PAGE: string = '#F5F6F8';        // 页面底色（浅灰）
-  static readonly BG_CARD: string = '#FFFFFF';         // 卡片白底
-  static readonly BG_CARD_TAP: string = '#F2F3F5';     // 卡片按下态
-  static readonly BG_GROUP: string = '#FAFAFA';        // 分组浅底
-  static readonly BG_INPUT: string = '#F2F3F5';        // 输入框底
+  static readonly MONO_BLACK: string = '#080808';
+  static readonly MONO_WHITE: string = '#FFFFFF';
+  static readonly MONO_SURFACE: string = '#141414';
+  static readonly MONO_BORDER: string = '#5C5C5C';
+  static readonly MONO_MUTED: string = '#C8C8C8';
+  static readonly MONO_PLACEHOLDER: string = '#6B6B6B';
 
-  /** ===== 分隔线 / 细线 ===== */
-  static readonly DIVIDER: string = '#E5E6EB';         // 主分隔线
-  static readonly HAIRLINE: string = '#0000000F';      // 极细发丝线
+  static readonly TRANSPARENT: string = '#00000000';
+  static readonly BG_PAGE: string = '#F2F8F4';
+  static readonly BG_CARD: string = '#F8FCF9';
+  static readonly BG_CARD_TAP: string = '#E5F1E9';
+  static readonly BG_GROUP: string = '#E7F2EB';
+  static readonly BG_INPUT: string = '#FBFDFC';
+  static readonly DIVIDER: string = '#B7CFC2';
+  static readonly HAIRLINE: string = '#343F755F';
 
-  /** ===== 鸿蒙主色（系统蓝，交互态统一色） ===== */
-  static readonly PRIMARY: string = '#007DFF';         // 主色
-  static readonly PRIMARY_TAP: string = '#3385FF';     // 按下态
-  static readonly PRIMARY_LIGHT: string = '#0A007DFF'; // 浅蓝背景(8%透明)——用于选中态底
-  static readonly PRIMARY_BG: string = '#E6F0FF';      // 浅蓝胶囊背景
+  static readonly PRIMARY: string = '#4D8B70';
+  static readonly PRIMARY_TAP: string = '#3F755F';
+  static readonly PRIMARY_LIGHT: string = '#144D8B70';
+  static readonly PRIMARY_BG: string = '#DCEDE4';
+  static readonly PRIMARY_ON_DARK: string = '#A8E1F8';
 
-  /** ===== 文字层级（深色文字于浅底） ===== */
-  static readonly TEXT_PRIMARY: string = '#181818';    // 主文字
-  static readonly TEXT_SECONDARY: string = '#666666';  // 次文字
-  static readonly TEXT_TERTIARY: string = '#999999';   // 辅助文字
-  static readonly TEXT_DISABLED: string = '#CCCCCC';   // 禁用文字
-  static readonly TEXT_INVERSE: string = '#FFFFFF';    // 反白（用于主色按钮上）
+  static readonly NIGHT_BG_PAGE: string = '#05090D';
+  static readonly NIGHT_BG_CARD: string = '#0B141C';
+  static readonly NIGHT_BG_CARD_TAP: string = '#122432';
+  static readonly NIGHT_BG_GROUP: string = '#0E1C26';
+  static readonly NIGHT_BG_INPUT: string = '#08131B';
+  static readonly NIGHT_TEXT_PRIMARY: string = '#F2FAFE';
+  static readonly NIGHT_TEXT_SECONDARY: string = '#C5E3F0';
+  static readonly NIGHT_TEXT_TERTIARY: string = '#7FA9BB';
+  static readonly NIGHT_DIVIDER: string = '#29495A';
+  static readonly NIGHT_HAIRLINE: string = '#6629495A';
+  static readonly NIGHT_PRIMARY_BG: string = '#152D3A';
 
-  /** ===== 功能语义色（低饱和，克制） ===== */
-  static readonly SUCCESS: string = '#379B5E';
-  static readonly WARNING: string = '#FA8C16';
-  static readonly DANGER: string = '#E8402E';
-  static readonly ONLINE: string = '#379B5E';
-  static readonly OFFLINE: string = '#BFBFBF';
+  static readonly TEXT_PRIMARY: string = '#173027';
+  static readonly TEXT_SECONDARY: string = '#355B4C';
+  static readonly TEXT_TERTIARY: string = '#678276';
+  static readonly TEXT_DISABLED: string = '#82958B';
+  static readonly TEXT_INVERSE: string = '#FFFFFF';
 
-  /** ===== 设备类型图标色（仅用于图标，弱化） ===== */
-  static readonly DEVICE_FAN: string = '#4DA6FF';
-  static readonly DEVICE_AC: string = '#007DFF';
-  static readonly DEVICE_DOOR: string = '#9B6DFF';
-  static readonly DEVICE_LIGHT: string = '#F5A623';
-  static readonly DEVICE_CAMERA: string = '#379B5E';
+  static readonly SIGNAL_CYAN: string = '#8FD3EE';
+  static readonly SIGNAL_YELLOW: string = '#D8B85C';
+  static readonly SIGNAL_RED: string = '#FF554D';
+  static readonly SIGNAL_GREEN: string = '#49D58B';
+  static readonly PANEL_BLACK: string = '#050B10';
+  static readonly GRID_DARK: string = '#70406B80';
+  static readonly GRID_LIGHT: string = '#70D4E3DB';
+  static readonly LINE_STRONG_DARK: string = '#807FBBD4';
+  static readonly LINE_STRONG_LIGHT: string = '#8088AA99';
 
-  /** ===== 设备类型浅色背景（图标圆形底） ===== */
-  static readonly DEVICE_FAN_BG: string = '#E8F4FF';
-  static readonly DEVICE_AC_BG: string = '#E6F0FF';
-  static readonly DEVICE_DOOR_BG: string = '#F0E8FF';
-  static readonly DEVICE_LIGHT_BG: string = '#FFF4E0';
-  static readonly DEVICE_CAMERA_BG: string = '#E6F5EC';
+  static readonly SUCCESS: string = '#49D58B';
+  static readonly WARNING: string = '#F4D849';
+  static readonly DANGER: string = '#FF6B67';
+  static readonly DANGER_BG: string = '#3B2228';
+  static readonly ONLINE: string = '#70D4A7';
+  static readonly OFFLINE: string = '#6F8793';
 
-  /** ===== 传感器类型图标色 ===== */
-  static readonly SENSOR_TEMP: string = '#FA8C16';
-  static readonly SENSOR_HUMID: string = '#4DA6FF';
-  static readonly SENSOR_AIR: string = '#379B5E';
-  static readonly SENSOR_LIGHT: string = '#F5A623';
-  static readonly SENSOR_PIR: string = '#9B6DFF';
-  static readonly SENSOR_DOOR: string = '#E8402E';
-  static readonly SENSOR_SMOKE: string = '#E8402E';
-  static readonly SENSOR_POWER: string = '#007DFF';
+  static readonly DEVICE_FAN: string = '#24D7E6';
+  static readonly DEVICE_AC: string = '#49D58B';
+  static readonly DEVICE_DOOR: string = '#F4D849';
+  static readonly DEVICE_LIGHT: string = '#F4D849';
+  static readonly DEVICE_CAMERA: string = '#24D7E6';
+  static readonly DEVICE_FAN_BG: string = '#12353B';
+  static readonly DEVICE_AC_BG: string = '#153326';
+  static readonly DEVICE_DOOR_BG: string = '#373119';
+  static readonly DEVICE_LIGHT_BG: string = '#373119';
+  static readonly DEVICE_CAMERA_BG: string = '#12353B';
+  static readonly SENSOR_TEMP: string = '#FF8D4D';
+  static readonly SENSOR_HUMID: string = '#24D7E6';
+  static readonly SENSOR_AIR: string = '#49D58B';
+  static readonly SENSOR_LIGHT: string = '#F4D849';
+  static readonly SENSOR_PIR: string = '#C7A8FF';
+  static readonly SENSOR_DOOR: string = '#FF554D';
+  static readonly SENSOR_SMOKE: string = '#FF554D';
+  static readonly SENSOR_POWER: string = '#24D7E6';
 
-  // —— 兼容旧引用（统一指向新值，避免大范围改名出错）——
-  static readonly BLUE: string = '#007DFF';
-  static readonly PURPLE: string = '#9B6DFF';
-  static readonly GREEN: string = '#379B5E';
-  static readonly ORANGE: string = '#FA8C16';
-  static readonly RED: string = '#E8402E';
-  static readonly CYAN: string = '#4DA6FF';
-  static readonly PINK: string = '#E8402E';
-  static readonly YELLOW: string = '#F5A623';
-  static readonly INDIGO: string = '#5E6CE6';
-  static readonly TEAL: string = '#379B5E';
+  static readonly BLUE: string = '#24D7E6';
+  static readonly PURPLE: string = '#C7A8FF';
+  static readonly GREEN: string = '#49D58B';
+  static readonly ORANGE: string = '#FF8D4D';
+  static readonly RED: string = '#FF554D';
+  static readonly CYAN: string = '#24D7E6';
+  static readonly PINK: string = '#FF7FA5';
+  static readonly YELLOW: string = '#F4D849';
+  static readonly INDIGO: string = '#8798FF';
+  static readonly TEAL: string = '#24D7E6';
+
+  static page(isDark: boolean): string { return isDark ? AppColors.NIGHT_BG_PAGE : AppColors.BG_PAGE; }
+  static card(isDark: boolean): string { return isDark ? AppColors.NIGHT_BG_CARD : AppColors.BG_CARD; }
+  static cardTap(isDark: boolean): string { return isDark ? AppColors.NIGHT_BG_CARD_TAP : AppColors.BG_CARD_TAP; }
+  static group(isDark: boolean): string { return isDark ? AppColors.NIGHT_BG_GROUP : AppColors.BG_GROUP; }
+  static input(isDark: boolean): string { return isDark ? AppColors.NIGHT_BG_INPUT : AppColors.BG_INPUT; }
+  static divider(isDark: boolean): string { return isDark ? AppColors.NIGHT_DIVIDER : AppColors.DIVIDER; }
+  static hairline(isDark: boolean): string { return isDark ? AppColors.NIGHT_HAIRLINE : AppColors.HAIRLINE; }
+  static primary(isDark: boolean): string { return isDark ? AppColors.PRIMARY_ON_DARK : AppColors.PRIMARY; }
+  static onPrimary(isDark: boolean): string { return isDark ? AppColors.PANEL_BLACK : AppColors.TEXT_INVERSE; }
+  static primaryBg(isDark: boolean): string { return isDark ? AppColors.NIGHT_PRIMARY_BG : AppColors.PRIMARY_BG; }
+  static textPrimary(isDark: boolean): string { return isDark ? AppColors.NIGHT_TEXT_PRIMARY : AppColors.TEXT_PRIMARY; }
+  static textSecondary(isDark: boolean): string { return isDark ? AppColors.NIGHT_TEXT_SECONDARY : AppColors.TEXT_SECONDARY; }
+  static textTertiary(isDark: boolean): string { return isDark ? AppColors.NIGHT_TEXT_TERTIARY : AppColors.TEXT_TERTIARY; }
+  static grid(isDark: boolean): string { return isDark ? AppColors.GRID_DARK : AppColors.GRID_LIGHT; }
+  static lineStrong(isDark: boolean): string { return isDark ? AppColors.LINE_STRONG_DARK : AppColors.LINE_STRONG_LIGHT; }
 }

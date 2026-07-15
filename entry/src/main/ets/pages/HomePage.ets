@@ -1,286 +1,181 @@
-/**
- * 首页 · 经典鸿蒙浅色
- */
-import { DeviceCard } from '../components/DeviceCard';
-import { SectionHeader } from '../components/SectionHeader';
-import { StatRing } from '../components/StatRing';
-import { AppCard } from '../components/AppCard';
-import { AppIcon } from '../components/AppIcon';
 import { DeviceApi } from '../api/deviceApi';
-import { SensorApi } from '../api/sensorApi';
-import { Device, Sensor, Scene, SensorGroup, DeviceType, RouterDeviceParam } from '../api/types';
-import { MockData } from '../mock/mockData';
-import { router, promptAction } from '@kit.ArkUI';
-import { SceneApi } from '../api/sceneApi';
+import { V5Api } from '../api/v5Api';
+import { AreaStatus, ControlParams, Device, DeviceType, Stats } from '../api/types';
 import { AppColors } from '../theme/Colors';
 import { AppSpace } from '../theme/Spacing';
 import { AppFont } from '../theme/Typography';
+import { GeometricBackdrop } from '../components/GeometricBackdrop';
+
+interface AreaDefinition { key: string; name: string; }
 
 @Component
 export struct HomePage {
-  @State devices: Device[] = [];
-  @State envSensors: Sensor[] = [];
-  @State scenes: Scene[] = [];
-  @State activeSceneId: string = 's1';
-  @State gradAngle: number = 135;
-  private gradTimer: number = -1;
+  @State devices: Device[] = DeviceApi.getInventory();
+  @State stats: Stats | null = null;
+  @State busyDeviceId: string = '';
+  @StorageLink('isDarkTheme') isDarkTheme: boolean = true;
+  private readonly areas: AreaDefinition[] = [
+    { key: 'living_room', name: '客厅' },
+    { key: 'kitchen', name: '厨房' },
+    { key: 'bathroom', name: '卫生间' },
+    { key: 'bedroom', name: '卧室' }
+  ];
+  private readonly rooms: string[] = ['客厅', '厨房', '卫生间', '卧室'];
 
-  aboutToAppear(): void {
-    this.loadData();
-    // 顶部渐变缓慢流动（30s 一圈）
-    this.gradTimer = setInterval(() => {
-      this.gradAngle = (this.gradAngle + 2) % 360;
-    }, 500);
-  }
-
-  aboutToDisappear(): void {
-    if (this.gradTimer !== -1) clearInterval(this.gradTimer);
-  }
-
-  async loadData(): Promise<void> {
+  aboutToAppear(): void { this.load(); }
+  async load(): Promise<void> {
     this.devices = await DeviceApi.getDevices();
-    this.envSensors = (await SensorApi.getByGroup(SensorGroup.ENVIRONMENT)).slice(0, 4);
-    this.scenes = MockData.scenes;
+    this.stats = await V5Api.getStats();
+  }
+  private devicesInRoom(room: string): Device[] { return this.devices.filter((device: Device) => device.room === room); }
+  private areaStatus(key: string): AreaStatus | undefined { return this.stats?.area_connectivity[key]; }
+  private statusText(device: Device): string {
+    if (!device.online) return '设备离线';
+    if (device.type === DeviceType.CURTAIN) return `位置 ${device.primaryValue ?? 0}%`;
+    if (device.type === DeviceType.FAN) return device.isOn ? `运行 ${device.primaryValue ?? 0}%` : '已停止';
+    if (device.type === DeviceType.DOOR) return device.isOn ? '已打开' : '已关闭';
+    if (device.type === DeviceType.ALARM) return device.isOn ? '报警中' : '待命';
+    if (device.type === DeviceType.LIGHT && device.isOn) return `亮度 ${device.primaryValue ?? 0}%`;
+    return device.isOn ? '已开启' : '已关闭';
   }
 
-  private getGreeting(): string {
-    const h = new Date().getHours();
-    if (h < 6) return '夜深了';
-    if (h < 11) return '早上好';
-    if (h < 14) return '中午好';
-    if (h < 18) return '下午好';
-    return '晚上好';
+  async toggle(device: Device): Promise<void> {
+    if (!device.online || this.busyDeviceId.length > 0) return;
+    this.busyDeviceId = device.id;
+    let success: boolean = false;
+    if (device.type === DeviceType.DOOR) success = await DeviceApi.door(device.isOn ? 'close' : 'open');
+    else success = await DeviceApi.toggle(device.id, !device.isOn);
+    if (success) await this.load();
+    this.busyDeviceId = '';
+  }
+  async control(device: Device, action: string, value?: number): Promise<void> {
+    if (!device.online || this.busyDeviceId.length > 0) return;
+    this.busyDeviceId = device.id;
+    const params: ControlParams = {};
+    if (value !== undefined) params.value = value;
+    if (await DeviceApi.control(device.id, action, params)) await this.load();
+    this.busyDeviceId = '';
+  }
+
+  @Builder
+  areaItem(area: AreaDefinition) {
+    Row({ space: AppSpace.MD }) {
+      Text(area.name).fontSize(AppFont.SIZE_BODY_LG).fontWeight(FontWeight.Bold)
+        .fontColor(AppColors.textPrimary(this.isDarkTheme)).layoutWeight(1)
+      Circle({ width: 8, height: 8 })
+        .fill(this.areaStatus(area.key)?.online ? AppColors.ONLINE : AppColors.OFFLINE)
+      Text(this.areaStatus(area.key)?.online ? '在线' : '离线')
+        .fontSize(AppFont.SIZE_FOOTNOTE)
+        .fontColor(this.areaStatus(area.key)?.online ? AppColors.textSecondary(this.isDarkTheme) : AppColors.OFFLINE)
+    }
+    .height(72)
+    .padding({ left: AppSpace.BASE, right: AppSpace.BASE })
+    .backgroundColor(AppColors.card(this.isDarkTheme))
+    .border({ width: 1, color: AppColors.hairline(this.isDarkTheme) })
+    .alignItems(VerticalAlign.Center)
+  }
+
+  @Builder
+  compactButton(label: string, enabled: boolean, selected: boolean, action: () => void) {
+    Button(label)
+      .height(36)
+      .fontSize(AppFont.SIZE_FOOTNOTE)
+      .fontWeight(FontWeight.Bold)
+      .fontColor(selected && enabled ? AppColors.onPrimary(this.isDarkTheme) : AppColors.textSecondary(this.isDarkTheme))
+      .backgroundColor(selected && enabled ? AppColors.primary(this.isDarkTheme) : AppColors.group(this.isDarkTheme))
+      .border({ width: 1, color: selected ? AppColors.primary(this.isDarkTheme) : AppColors.hairline(this.isDarkTheme) })
+      .borderRadius(AppSpace.RADIUS_SM)
+      .enabled(enabled)
+      .opacity(enabled ? 1 : 0.42)
+      .onClick(action)
+  }
+
+  @Builder
+  deviceControl(device: Device) {
+    if (device.type === DeviceType.FAN) {
+      Row({ space: AppSpace.XS }) {
+        this.compactButton('反转', device.online, device.mode === 'reverse', (): void => { this.control(device, 'reverse', device.primaryValue ?? 60); })
+        this.compactButton('停止', device.online, !device.isOn, (): void => { this.control(device, 'stop'); })
+        this.compactButton('正转', device.online, device.isOn && device.mode !== 'reverse', (): void => { this.control(device, 'forward', device.primaryValue ?? 60); })
+      }
+    } else if (device.type === DeviceType.CURTAIN) {
+      Row({ space: AppSpace.XS }) {
+        this.compactButton('关闭', device.online, device.primaryValue === 0, (): void => { this.control(device, 'position', 0); })
+        this.compactButton('停止', device.online, false, (): void => { this.control(device, 'stop'); })
+        this.compactButton('打开', device.online, device.primaryValue === 100, (): void => { this.control(device, 'position', 100); })
+      }
+    } else if (device.type === DeviceType.DOOR) {
+      this.compactButton(device.isOn ? '关闭' : '打开', device.online, device.isOn, (): void => { this.toggle(device); })
+    } else {
+      Toggle({ type: ToggleType.Switch, isOn: device.online && device.isOn })
+        .selectedColor(AppColors.primary(this.isDarkTheme))
+        .enabled(device.online && this.busyDeviceId.length === 0)
+        .opacity(device.online ? 1 : 0.4)
+        .onChange((): void => { this.toggle(device); })
+    }
+  }
+
+  @Builder
+  deviceRow(device: Device, isLast: boolean) {
+    Column() {
+      Row({ space: AppSpace.MD }) {
+        Stack() {
+          Column().width(38).height(38).border({ width: 1, color: device.online ? AppColors.primary(this.isDarkTheme) : AppColors.OFFLINE })
+          SymbolGlyph(device.icon).fontSize(20).fontColor([device.online ? AppColors.primary(this.isDarkTheme) : AppColors.OFFLINE])
+        }.width(40).height(40).alignContent(Alignment.Center)
+        Column({ space: 3 }) {
+          Row({ space: 6 }) {
+            Text(device.name).fontSize(AppFont.SIZE_BODY).fontWeight(FontWeight.Bold).fontColor(AppColors.textPrimary(this.isDarkTheme))
+          }
+          Text(this.busyDeviceId === device.id ? '正在执行...' : this.statusText(device))
+            .fontSize(AppFont.SIZE_FOOTNOTE)
+            .fontColor(device.online ? AppColors.textTertiary(this.isDarkTheme) : AppColors.OFFLINE)
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        if (device.type !== DeviceType.FAN && device.type !== DeviceType.CURTAIN) {
+          this.deviceControl(device)
+        }
+      }.width('100%').height(64).alignItems(VerticalAlign.Center)
+      if (device.type === DeviceType.FAN || device.type === DeviceType.CURTAIN) {
+        Row() {
+          Blank().width(52)
+          this.deviceControl(device)
+        }.width('100%').padding({ bottom: AppSpace.MD })
+      }
+      if (!isLast) Divider().strokeWidth(1).color(AppColors.hairline(this.isDarkTheme)).margin({ left: 52 })
+    }.width('100%')
   }
 
   build() {
-    Scroll() {
-      Column({ space: AppSpace.BASE }) {
-        // ===== 1. 问候头图（带柔和渐变流动背景）=====
-        Stack({ alignContent: Alignment.TopStart }) {
-          // 流动渐变背景层（极淡）
-          Column()
-            .width('100%')
-            .height(120)
-            .linearGradient({
-              angle: this.gradAngle,
-              colors: [['#0A007DFF', 0.0], ['#0AF5A623', 0.5], ['#0A9B6DFF', 1.0]]
-            })
-            .animation({ duration: 500, curve: Curve.Linear })
-
-          // 内容层
-          Row() {
-            Column({ space: 4 }) {
-              Text(`${this.getGreeting()}，${MockData.user.nickname}`)
-                .fontSize(AppFont.SIZE_TITLE_LG)
-                .fontColor(AppColors.TEXT_PRIMARY)
-                .fontWeight(FontWeight.Bold)
-              Row({ space: 6 }) {
-                AppIcon({ iconRes: MockData.weather.icon, iconSize: 14, iconColor: AppColors.TEXT_TERTIARY })
-                Text(`${MockData.weather.city} · ${MockData.weather.condition} ${MockData.weather.temp}°C`)
-                  .fontSize(AppFont.SIZE_FOOTNOTE)
-                  .fontColor(AppColors.TEXT_TERTIARY)
-              }
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            Column() {
-              Text(MockData.user.nickname.charAt(0))
-                .fontSize(AppFont.SIZE_BODY_LG)
-                .fontColor(AppColors.PRIMARY)
-                .fontWeight(FontWeight.Medium)
-            }
-            .width(44).height(44)
-            .borderRadius(22)
-            .backgroundColor(AppColors.BG_CARD)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(HorizontalAlign.Center)
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Center)
-          .padding({ left: AppSpace.BASE, right: AppSpace.BASE, top: AppSpace.LG, bottom: AppSpace.LG })
-        }
-        .width('100%')
-        .clip(true)
-        .borderRadius(AppSpace.RADIUS_CARD)
-
-        // ===== 2. 场景快捷 =====
-        Column({ space: AppSpace.SM }) {
-          SectionHeader({ title: '场景模式', subtitle: '一键切换家居状态' })
-          Scroll() {
-            Row({ space: AppSpace.SM }) {
-              ForEach(this.scenes, (s: Scene) => {
-                Column({ space: 4 }) {
-                  Column() {
-                    AppIcon({
-                      iconRes: s.icon,
-                      iconSize: 22,
-                      iconColor: s.isActive ? AppColors.PRIMARY : AppColors.TEXT_TERTIARY
-                    })
-                  }
-                  .width(52).height(52)
-                  .borderRadius(26)
-                  .backgroundColor(s.isActive ? AppColors.PRIMARY_BG : AppColors.BG_CARD)
-                  .justifyContent(FlexAlign.Center)
-                  .alignItems(HorizontalAlign.Center)
-                  Text(s.name)
-                    .fontSize(AppFont.SIZE_CAPTION)
-                    .fontColor(s.isActive ? AppColors.PRIMARY : AppColors.TEXT_TERTIARY)
-                    .fontWeight(s.isActive ? FontWeight.Medium : FontWeight.Regular)
-                }
-                .width(64)
-                .alignItems(HorizontalAlign.Center)
-                .onClick(async () => {
-                  const msg = await SceneApi.activate(s.id);
-                  promptAction.showToast({ message: msg, duration: 2000 });
-                  this.scenes = MockData.scenes.slice();
-                  this.devices = await DeviceApi.getDevices();
-                })
-              }, (s: Scene) => s.id)
-            }
-            .padding({ top: AppSpace.XS })
-          }
-          .scrollable(ScrollDirection.Horizontal)
-          .scrollBar(BarState.Off)
-          .width('100%')
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-
-        // ===== 3. 设备卡片网格 =====
-        Column({ space: AppSpace.SM }) {
-          Row() {
-            Column({ space: 2 }) {
-              Text('我的设备')
-                .fontSize(AppFont.SIZE_BODY_LG)
-                .fontColor(AppColors.TEXT_PRIMARY)
-                .fontWeight(FontWeight.Medium)
-              Text(`${this.devices.length} 台设备`)
-                .fontSize(AppFont.SIZE_FOOTNOTE)
-                .fontColor(AppColors.TEXT_TERTIARY)
-            }
-            .alignItems(HorizontalAlign.Start)
-            .layoutWeight(1)
-            // 添加设备按钮
-            Column() {
-              SymbolGlyph($r('sys.symbol.plus'))
-                .fontSize(16)
-                .fontColor([AppColors.PRIMARY])
-            }
-            .width(32).height(32)
-            .borderRadius(16)
-            .backgroundColor(AppColors.PRIMARY_BG)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(HorizontalAlign.Center)
-            .onClick(() => {
-              router.pushUrl({ url: 'pages/AddDevicePage' });
-            })
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Center)
+    Stack() {
+      GeometricBackdrop()
+      Scroll() {
+      Column({ space: AppSpace.LG }) {
+          Text('区域').fontSize(AppFont.SIZE_TITLE).fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.textPrimary(this.isDarkTheme)).width('100%')
           Grid() {
-            ForEach(this.devices.filter((d: Device) => d.type !== DeviceType.CAMERA), (d: Device) => {
-              GridItem() {
-                DeviceCard({
-                  device: d,
-                  onTap: (dev: Device) => {
-                    const p: RouterDeviceParam = { deviceId: dev.id };
-                    router.pushUrl({ url: 'pages/detail/DeviceDetailPage', params: p });
-                  }
-                })
-              }
-            }, (d: Device) => d.id)
-          }
-          .columnsTemplate('1fr 1fr')
-          .columnsGap(AppSpace.CARD_GAP)
-          .rowsGap(AppSpace.CARD_GAP)
-          .width('100%')
-          .height(this.devices.filter((d: Device) => d.type !== DeviceType.CAMERA).length * 120)
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
+            ForEach(this.areas, (area: AreaDefinition) => { GridItem() { this.areaItem(area) } }, (area: AreaDefinition) => area.key)
+          }.columnsTemplate('1fr 1fr').columnsGap(AppSpace.SM).rowsGap(AppSpace.SM).width('100%')
 
-        // ===== 4. 环境概览 =====
-        Column({ space: AppSpace.SM }) {
-          SectionHeader({ title: '环境概览', subtitle: '实时环境数据' })
-          AppCard({ innerPadding: AppSpace.BASE }) {
-            Row() {
-              ForEach(this.envSensors, (s: Sensor) => {
-                Column({ space: AppSpace.XS }) {
-                  StatRing({
-                    value: s.current.value,
-                    max: s.thresholdMax || 100,
-                    unit: s.current.unit,
-                    ringColor: this.sensorColor(s),
-                    ringSize: 64,
-                    decimals: s.current.value < 10 ? 1 : 0
-                  })
-                  Text(s.name.replace('客厅', ''))
-                    .fontSize(AppFont.SIZE_CAPTION)
-                    .fontColor(AppColors.TEXT_TERTIARY)
-                    .maxLines(1)
-                }
-                .layoutWeight(1)
-                .alignItems(HorizontalAlign.Center)
-              }, (s: Sensor) => s.id)
-            }
-            .width('100%')
-            .justifyContent(FlexAlign.SpaceAround)
-          }
-        }
-        .width('100%')
-        .alignItems(HorizontalAlign.Start)
-
-        // ===== 5. AI 快捷入口 =====
-        AppCard({
-          innerPadding: AppSpace.BASE,
-          onClickAction: () => {}
-        }) {
-          Row() {
-            Column() {
-              AppIcon({ iconRes: $r('sys.symbol.mic_fill'), iconSize: 20, iconColor: AppColors.PRIMARY })
-            }
-            .width(40).height(40)
-            .borderRadius(20)
-            .backgroundColor(AppColors.PRIMARY_BG)
-            .justifyContent(FlexAlign.Center)
-            .alignItems(HorizontalAlign.Center)
-            Column({ space: 2 }) {
-              Text('和智能助手对话')
-                .fontSize(AppFont.SIZE_BODY)
-                .fontColor(AppColors.TEXT_PRIMARY)
-                .fontWeight(FontWeight.Medium)
-              Text('"帮我打开空调" · "家里安全吗"')
-                .fontSize(AppFont.SIZE_FOOTNOTE)
-                .fontColor(AppColors.TEXT_TERTIARY)
-            }
-            .alignItems(HorizontalAlign.Start)
-            .margin({ left: AppSpace.SM })
-            .layoutWeight(1)
-            SymbolGlyph($r('sys.symbol.chevron_right'))
-              .fontSize(16)
-              .fontColor([AppColors.TEXT_TERTIARY])
-          }
-          .width('100%')
-          .alignItems(VerticalAlign.Center)
-        }
+          Text('设备').fontSize(AppFont.SIZE_TITLE).fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.textPrimary(this.isDarkTheme)).width('100%')
+          ForEach(this.rooms, (room: string, roomIndex: number) => {
+            Column({ space: AppSpace.SM }) {
+              Text(room).fontSize(AppFont.SIZE_BODY_LG).fontWeight(FontWeight.Bold)
+                .fontColor(AppColors.textSecondary(this.isDarkTheme)).width('100%')
+              Column() {
+                ForEach(this.devicesInRoom(room), (device: Device, index: number) => {
+                  this.deviceRow(device, index === this.devicesInRoom(room).length - 1)
+                }, (device: Device) => device.id)
+              }.width('100%').padding({ left: AppSpace.BASE, right: AppSpace.BASE })
+                .backgroundColor(AppColors.card(this.isDarkTheme))
+                .border({ width: 1, color: AppColors.hairline(this.isDarkTheme) })
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }, (room: string) => room)
       }
       .width('100%')
-      .padding({ left: AppSpace.PAGE_PADDING, right: AppSpace.PAGE_PADDING, top: 48, bottom: 100 })
-    }
-    .width('100%')
-    .height('100%')
-    .backgroundColor(AppColors.BG_PAGE)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
-  }
-
-  private sensorColor(s: Sensor): string {
-    const map: Record<string, string> = {
-      'temperature': AppColors.SENSOR_TEMP,
-      'humidity': AppColors.SENSOR_HUMID,
-      'air_quality': AppColors.SENSOR_AIR,
-      'illuminance': AppColors.SENSOR_LIGHT
-    };
-    return map[s.type] || AppColors.PRIMARY;
+      .padding({ left: AppSpace.PAGE_PADDING, right: AppSpace.PAGE_PADDING, top: AppSpace.XL, bottom: AppSpace.XL })
+      .alignItems(HorizontalAlign.Start)
+      }.width('100%').height('100%').scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
+    }.width('100%').height('100%').backgroundColor(AppColors.page(this.isDarkTheme))
   }
 }
