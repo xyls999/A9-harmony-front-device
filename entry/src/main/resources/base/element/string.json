@@ -11,6 +11,10 @@
     {
       "name": "EntryAbility_label",
       "value": "智慧家居"
+    },
+    {
+      "name": "microphone_permission_reason",
+      "value": "用于将语音指令识别为文字并发送给智能助手"
     }
   ]
 }
