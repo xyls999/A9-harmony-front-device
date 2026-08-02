@@ -14,10 +14,19 @@
 *.jpeg
 *.png
 *.json
-!build-profile.json5
 !oh-package.json5
 !**/resources/**/*.json
 !**/element/string.json
 !**/profile/main_pages.json
 !hvigor/hvigor-config.json5
 account-entered.json
+# Local signing and generated files
+/build-profile.json5
+/.artifacts/
+*.log
+__pycache__/
+*.pyc
+*.p12
+*.cer
+*.pem
+*.key
