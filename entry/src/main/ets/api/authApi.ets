@@ -3,12 +3,16 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 
 type Json = Record<string, Object>;
 
-interface AppLoginRequest { id: string; nickname: string; password: string; }
-interface PasswordUpdateRequest { password: string; }
+interface LoginRequest { nickname: string; password: string; }
+interface LogoutRequest { refresh_token: string; }
 
 export interface AuthActionResult {
   success: boolean;
   message: string;
+}
+
+interface ProfileUpdateRequest {
+  nickname: string;
 }
 
 export interface AppUserAccount {
@@ -37,22 +41,19 @@ export class AuthApi {
   }
 
   private static message(response: HttpResult, fallback: string): string {
-    if (!response.body) return fallback;
+    if (response.offline) return '设备网关离线';
+    if (!response.body) return response.error || fallback;
     try {
       const value = JSON.parse(response.body) as Json;
       if (typeof value.message === 'string') return value.message;
       if (typeof value.error === 'string') return value.error;
     } catch (_) {}
-    return fallback;
+    return response.error || fallback;
   }
 
   private static allowedDevices(value: Object | undefined): string[] {
-    if (Array.isArray(value)) return value.filter((item: Object): boolean => typeof item === 'string') as string[];
-    if (typeof value !== 'string' || value.length === 0) return [];
-    try {
-      const parsed = JSON.parse(value) as Object;
-      return Array.isArray(parsed) ? parsed.filter((item: Object): boolean => typeof item === 'string') as string[] : [];
-    } catch (_) { return []; }
+    if (!Array.isArray(value)) return [];
+    return value.filter((item: Object): boolean => typeof item === 'string') as string[];
   }
 
   private static normalizeUser(raw: Json): AppUserAccount {
@@ -69,67 +70,83 @@ export class AuthApi {
 
   static getCurrentUser(): AppUserAccount | null { return AuthApi.currentUser; }
 
-  static async authenticateUser(id: string, password: string): Promise<AuthActionResult> {
+  static async restoreUser(): Promise<AppUserAccount | null> {
+    await Http.initialize();
+    if (!Http.hasSession()) return null;
+    const response = await Http.getResult('/api/app/auth/me');
+    if (response.status !== 200) return null;
+    try {
+      const value = JSON.parse(response.body) as Json;
+      if (typeof value.user !== 'object') return null;
+      AuthApi.currentUser = AuthApi.normalizeUser(value.user as Json);
+      AppStorage.setOrCreate<boolean>('isAuthenticated', AuthApi.currentUser.allowed);
+      return AuthApi.currentUser;
+    } catch (_) { return null; }
+  }
+
+  static async authenticateUser(nickname: string, password: string): Promise<AuthActionResult> {
     Http.clearSession(false);
-    const body: AppLoginRequest = { id, nickname: id, password };
-    const response = await Http.postResult('/api/app-users/auth', body, false);
-    hilog.info(0x0000, 'SmartHomeAuth', 'auth response status=%{public}d', response.status);
+    const body: LoginRequest = { nickname, password };
+    const response = await Http.postResult('/api/app/auth/login', body, false);
+    hilog.info(0x0000, 'SmartHomeAuth', 'login status=%{public}d', response.status);
     if (response.status === 401) return AuthApi.result(false, '账号或密码错误');
+    if (response.status === 429) return AuthApi.result(false, '登录操作过于频繁，请稍后再试');
     if (response.status !== 200) return AuthApi.result(false, AuthApi.message(response, '暂时无法登录，请稍后重试'));
     try {
       const value = JSON.parse(response.body) as Json;
-      if (value.success !== true || typeof value.user !== 'object') return AuthApi.result(false, '应用用户认证失败');
+      if (value.success !== true || typeof value.user !== 'object' ||
+        typeof value.access_token !== 'string' || typeof value.refresh_token !== 'string') {
+        return AuthApi.result(false, '服务器返回了无效的登录信息');
+      }
       AuthApi.currentUser = AuthApi.normalizeUser(value.user as Json);
       if (!AuthApi.currentUser.allowed) {
         AuthApi.currentUser = null;
-        Http.clearSession(false);
         return AuthApi.result(false, '该应用账号已被停用');
       }
+      const expiresIn = typeof value.expires_in === 'number' ? value.expires_in : 7200;
+      await Http.setSession(value.access_token, value.refresh_token, expiresIn);
       AppStorage.setOrCreate<string>('authUserId', AuthApi.currentUser.id);
       AppStorage.setOrCreate<boolean>('isAuthenticated', true);
-      hilog.info(0x0000, 'SmartHomeAuth', 'auth accepted allowed=%{public}s', `${AuthApi.currentUser.allowed}`);
       return AuthApi.result(true, '登录成功');
     } catch (_) { return AuthApi.result(false, '服务器返回了无法识别的用户信息'); }
   }
 
   static async getLoginRecords(): Promise<UserLoginRecord[]> {
-    const user = AuthApi.currentUser;
-    if (!user) return [];
-    const raw = await Http.get(`/api/app-users/${encodeURIComponent(user.id)}/logins`);
-    if (!raw) return [];
-    try {
-      const values = JSON.parse(raw) as Json[];
-      return values.map((item: Json, index: number): UserLoginRecord => ({
-        id: typeof item.id === 'string' ? item.id : `${index}`,
-        loginAt: typeof item.login_at === 'string' ? item.login_at : typeof item.created_at === 'string' ? item.created_at : '',
-        ip: typeof item.ip === 'string' ? item.ip : typeof item.ip_address === 'string' ? item.ip_address : '--',
-        userAgent: typeof item.user_agent === 'string' ? item.user_agent : 'HarmonyOS 应用',
-        success: item.success !== false && item.success !== 0
-      }));
-    } catch (_) { return []; }
+    if (!AuthApi.currentUser) await AuthApi.restoreUser();
+    if (!AuthApi.currentUser) return [];
+    const loginTime = Http.getLoginTime();
+    if (loginTime <= 0) return [];
+    return [{
+      id: `${loginTime}`,
+      loginAt: new Date(loginTime).toLocaleString(),
+      ip: '远程服务',
+      userAgent: 'HarmonyOS 应用',
+      success: true
+    }];
   }
 
-  static async changePassword(currentPassword: string, newPassword: string): Promise<AuthActionResult> {
-    const user = AuthApi.currentUser;
-    if (!user) return AuthApi.result(false, '登录状态已失效');
-    const verifyBody: AppLoginRequest = { id: user.id, nickname: user.nickname, password: currentPassword };
-    const verify = await Http.postResult('/api/app-users/auth', verifyBody, false);
-    if (verify.status !== 200) return AuthApi.result(false, '当前密码不正确');
-    const updateBody: PasswordUpdateRequest = { password: newPassword };
-    const updated = await Http.put(`/api/app-users/${encodeURIComponent(user.id)}`, updateBody);
-    return AuthApi.result(updated !== null, updated !== null ? '密码已更新' : '密码更新失败');
+  static async updateProfile(nickname: string): Promise<AuthActionResult> {
+    const body: ProfileUpdateRequest = { nickname };
+    const response = await Http.postResult('/api/app/user/profile', body);
+    if (response.status !== 200) return AuthApi.result(false, AuthApi.message(response, '资料更新失败'));
+    await AuthApi.restoreUser();
+    return AuthApi.result(true, '资料已更新');
+  }
+
+  static async changePassword(_currentPassword: string, _newPassword: string): Promise<AuthActionResult> {
+    return AuthApi.result(false, '当前服务端未开放修改密码接口');
   }
 
   static async deleteAccount(): Promise<AuthActionResult> {
-    const user = AuthApi.currentUser;
-    if (!user) return AuthApi.result(false, '登录状态已失效');
-    const deleted = await Http.delete(`/api/app-users/${encodeURIComponent(user.id)}`);
-    if (deleted === null) return AuthApi.result(false, '账号删除失败');
-    AuthApi.logout();
-    return AuthApi.result(true, '账号已删除');
+    return AuthApi.result(false, '当前服务端未开放删除账号接口');
   }
 
-  static logout(): void {
+  static async logout(): Promise<void> {
+    const refreshToken = Http.getRefreshToken();
+    if (Http.hasSession()) {
+      const body: LogoutRequest = { refresh_token: refreshToken };
+      await Http.postResult('/api/app/auth/logout', body, false);
+    }
     AuthApi.currentUser = null;
     Http.clearSession();
     AppStorage.setOrCreate<string>('authUserId', '');

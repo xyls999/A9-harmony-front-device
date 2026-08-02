@@ -19,6 +19,7 @@ export struct LoginPage {
   @State gradientAngle: number = 132;
   @State sweepX: number = 360;
   onLogin?: () => void;
+  onFaceDoor?: () => void;
 
   aboutToAppear(): void {
     this.getUIContext().animateTo({ duration: 16000, curve: Curve.Linear, iterations: -1 }, (): void => {
@@ -202,6 +203,18 @@ export struct LoginPage {
           }.width('100%').alignItems(HorizontalAlign.Start)
         }.width('100%').padding({ left: AppSpace.XL, right: AppSpace.XL, top: 72, bottom: AppSpace.XXXL })
       }.width('100%').height('100%').scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
+      Row() {
+        Blank()
+        Row({ space: AppSpace.SM }) {
+          SymbolGlyph($r('sys.symbol.lock_open_fill')).fontSize(18).fontColor([AppColors.MONO_WHITE])
+          Text('刷脸开门').fontSize(AppFont.SIZE_BODY).fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.MONO_WHITE)
+        }.height(44).padding({ left: AppSpace.MD, right: AppSpace.MD })
+          .backgroundColor(AppColors.MONO_SURFACE)
+          .border({ width: 1, color: AppColors.MONO_BORDER })
+          .onClick((): void => { if (this.onFaceDoor) this.onFaceDoor(); })
+      }.width('100%').height(60).padding({ left: AppSpace.XL, right: AppSpace.XL, top: AppSpace.BASE })
+        .position({ x: 0, y: 0 })
     }.width('100%').height('100%').backgroundColor(AppColors.MONO_BLACK)
   }
 }

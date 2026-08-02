@@ -29,4 +29,5 @@ export class AppSpace {
   static readonly CONTROL_HEIGHT: number = 30;
   static readonly DEVICE_ICON_SIZE: number = 40;
   static readonly DEVICE_ROW_HEIGHT: number = 64;
+  static readonly CHAT_IMAGE_HEIGHT: number = 200;
 }

@@ -3,7 +3,9 @@ import { HistoryPage } from './HistoryPage';
 import { ChatPage } from './ChatPage';
 import { MinePage } from './MinePage';
 import { LoginPage } from './LoginPage';
+import { FaceDoorPage } from './FaceDoorPage';
 import { Http } from '../api/http';
+import { AuthApi } from '../api/authApi';
 import { TacticalMotion, TacticalTheme } from '../theme/TacticalTheme';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 
@@ -12,6 +14,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 struct Index {
   @State currentIndex: number = 0;
   @State pressedKey: string = '';
+
   @State checkingService: boolean = true;
   @State switching: boolean = false;
   @State loadingOuterAngle: number = 0;
@@ -25,6 +28,8 @@ struct Index {
   @State targetIndex: number = 0;
   @State targetDark: boolean = true;
   @State sourceDark: boolean = true;
+  @State faceDoorVisible: boolean = false;
+  @State faceDoorMode: number = 0;
   @StorageLink('isDarkTheme') isDarkTheme: boolean = true;
   @StorageLink('isAuthenticated') isAuthenticated: boolean = false;
   @StorageLink('isOfflineMode') isOfflineMode: boolean = false;
@@ -41,6 +46,12 @@ struct Index {
   private async resolveAccessMode(): Promise<void> {
     const serviceAvailable = await Http.checkService();
     Http.setOfflineMode(!serviceAvailable);
+    if (serviceAvailable && Http.hasSession()) {
+      const user = await AuthApi.restoreUser();
+      this.isAuthenticated = user !== null;
+    } else if (serviceAvailable) {
+      this.isAuthenticated = false;
+    }
     this.checkingService = false;
     if (this.isAuthenticated || !serviceAvailable) this.startMainShell();
   }
@@ -136,7 +147,12 @@ struct Index {
     if (this.currentIndex === 0) HomePage()
     else if (this.currentIndex === 1) HistoryPage()
     else if (this.currentIndex === 2) ChatPage()
-    else MinePage()
+    else MinePage({ onFaceDoor: (): void => { this.openFaceDoor(1); } })
+  }
+
+  private openFaceDoor(mode: number): void {
+    this.faceDoorMode = mode;
+    this.faceDoorVisible = true;
   }
 
   @Builder brandMark() {
@@ -350,7 +366,8 @@ struct Index {
             hilog.info(0x0000, 'SmartHomeIndex', 'login callback: enter main shell');
             this.isAuthenticated = true;
             this.startMainShell();
-          }
+          },
+          onFaceDoor: (): void => { this.openFaceDoor(0); }
         })
       } else {
         Column() {
@@ -367,6 +384,12 @@ struct Index {
         }.width('100%').height('100%')
           .opacity(this.switching ? 0 : 1)
         this.transitionOverlay()
+      }
+      if (this.faceDoorVisible) {
+        FaceDoorPage({
+          mode: this.faceDoorMode,
+          onClose: (): void => { this.faceDoorVisible = false; }
+        })
       }
     }.width('100%').height('100%').backgroundColor(TacticalTheme.page(this.isDarkTheme))
   }

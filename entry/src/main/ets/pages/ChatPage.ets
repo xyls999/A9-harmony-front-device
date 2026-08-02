@@ -3,8 +3,10 @@
  */
 import { ChatBubble } from '../components/ChatBubble';
 import { ChatApi } from '../api/chatApi';
-import { ChatMessage, ChatRole } from '../api/types';
+import { ChatMessage, ChatRole, ChartData } from '../api/types';
 import { SpeechApi, SpeechCallbacks } from '../api/speechApi';
+import { TtsApi } from '../api/ttsApi';
+import { DeviceApi } from '../api/deviceApi';
 import { AppContext } from '../api/appContext';
 import { AppColors } from '../theme/Colors';
 import { AppSpace } from '../theme/Spacing';
@@ -23,10 +25,15 @@ export struct ChatPage {
   @State thinkingTick: number = 0;
   @State thinkingFinishing: boolean = false;
   @State pressedKey: string = '';
+  @State feedbackVisible: boolean = false;
+  @State feedbackMessageId: string = '';
+  @State feedbackScore: number = 0;
+  @State feedbackNote: string = '';
   @StorageLink('isDarkTheme') isDarkTheme: boolean = true;
   private scroller: Scroller = new Scroller();
   private msgId: number = 1;
   private speechApi: SpeechApi = new SpeechApi();
+  private ttsApi: TtsApi = new TtsApi();
   private thinkingStartedAt: number = 0;
   private thinkingTimer: number = -1;
   private thinkingProgressTimer: number = -1;
@@ -39,10 +46,20 @@ export struct ChatPage {
       content: ChatApi.getWelcome(),
       timestamp: Date.now()
     }];
+    this.restoreHistory();
+  }
+
+  private async restoreHistory(): Promise<void> {
+    const history = await ChatApi.getHistory();
+    if (history.length > 0 && this.messages.length === 1 && this.messages[0].id === 'msg_0') {
+      this.messages = history;
+      this.scrollToBottom();
+    }
   }
 
   aboutToDisappear(): void {
     this.speechApi.cancel();
+    this.ttsApi.shutdown();
     if (this.thinkingTimer >= 0) clearTimeout(this.thinkingTimer);
     if (this.thinkingProgressTimer >= 0) clearTimeout(this.thinkingProgressTimer);
     this.thinkingRunId++;
@@ -100,6 +117,10 @@ export struct ChatPage {
     setTimeout((): void => { this.scroller.scrollEdge(Edge.Bottom); }, 50);
   }
 
+  private async speakResponse(text: string): Promise<void> {
+    await this.ttsApi.speak(text);
+  }
+
   async send(): Promise<void> {
     const text = this.inputText.trim();
     if (!text || this.isResponding || this.isListening) return;
@@ -138,15 +159,24 @@ export struct ChatPage {
         this.scrollToBottom();
       },
       (finalMsg: ChatMessage) => {
+        if (finalMsg.actions && finalMsg.actions.length > 0) DeviceApi.syncAssistantActions(finalMsg.actions);
         this.messages = this.messages.map((m: ChatMessage): ChatMessage =>
           m.id === assistantId ? {
             id: assistantId, role: finalMsg.role, content: finalMsg.content,
-            timestamp: finalMsg.timestamp, isStreaming: false
+            timestamp: finalMsg.timestamp, isStreaming: false,
+            chartData: finalMsg.chartData,
+            ttsAudio: finalMsg.ttsAudio,
+            imageUrl: finalMsg.imageUrl,
+            isError: finalMsg.isError,
+            sceneName: finalMsg.sceneName,
+            actions: finalMsg.actions,
+            feedbackScore: finalMsg.feedbackScore
           } : m
         );
         this.finishThinking((): void => {
           this.isResponding = false;
           this.scrollToBottom();
+          if (finalMsg.content && !finalMsg.isError) this.speakResponse(finalMsg.content);
         });
       }
     );
@@ -212,6 +242,72 @@ export struct ChatPage {
     return Math.min(3, Math.floor(this.thinkingProgress / 25));
   }
 
+  private openFeedback(message: ChatMessage): void {
+    this.feedbackMessageId = message.id;
+    this.feedbackScore = message.feedbackScore || 0;
+    this.feedbackNote = '';
+    this.feedbackVisible = true;
+  }
+
+  private submitFeedback(): void {
+    if (!this.feedbackMessageId || this.feedbackScore < 1) return;
+    this.messages = this.messages.map((message: ChatMessage): ChatMessage =>
+      message.id === this.feedbackMessageId ? {
+        id: message.id,
+        role: message.role,
+        content: message.content,
+        timestamp: message.timestamp,
+        isStreaming: message.isStreaming,
+        chartData: message.chartData,
+        ttsAudio: message.ttsAudio,
+        imageUrl: message.imageUrl,
+        isError: message.isError,
+        sceneName: message.sceneName,
+        actions: message.actions,
+        feedbackScore: this.feedbackScore
+      } : message
+    );
+    this.feedbackVisible = false;
+  }
+
+  @Builder
+  feedbackDialog() {
+    Column({ space: AppSpace.MD }) {
+      Row() {
+        Text('本次评价').fontSize(AppFont.SIZE_BODY_LG).fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.textPrimary(this.isDarkTheme)).layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.xmark')).fontSize(18)
+          .fontColor([AppColors.textSecondary(this.isDarkTheme)]).width(36).height(36)
+          .onClick((): void => { this.feedbackVisible = false; })
+      }.width('100%')
+      Row({ space: AppSpace.XS }) {
+        ForEach([1, 2, 3, 4, 5], (score: number) => {
+          Button(`${score}`)
+            .layoutWeight(1).height(38).fontSize(AppFont.SIZE_FOOTNOTE).fontWeight(FontWeight.Bold)
+            .borderRadius(AppSpace.XS)
+            .fontColor(this.feedbackScore === score ? AppColors.onPrimary(this.isDarkTheme) : AppColors.textPrimary(this.isDarkTheme))
+            .backgroundColor(this.feedbackScore === score ? AppColors.primary(this.isDarkTheme) : AppColors.group(this.isDarkTheme))
+            .border({ width: 1, color: this.feedbackScore === score ? AppColors.primary(this.isDarkTheme) : AppColors.hairline(this.isDarkTheme) })
+            .onClick((): void => { this.feedbackScore = score; })
+        }, (score: number) => `${score}`)
+      }.width('100%')
+      TextInput({ text: this.feedbackNote, placeholder: '补充说明' })
+        .width('100%').height(42).fontSize(AppFont.SIZE_BODY)
+        .fontColor(AppColors.textPrimary(this.isDarkTheme)).placeholderColor(AppColors.textTertiary(this.isDarkTheme))
+        .backgroundColor(AppColors.input(this.isDarkTheme))
+        .border({ width: 1, color: AppColors.hairline(this.isDarkTheme) })
+        .borderRadius(AppSpace.XS).padding({ left: AppSpace.MD, right: AppSpace.MD })
+        .onChange((value: string): void => { this.feedbackNote = value; })
+      Button('记录评价')
+        .width('100%').height(42).fontSize(AppFont.SIZE_BODY).fontWeight(FontWeight.Bold)
+        .fontColor(this.feedbackScore > 0 ? AppColors.onPrimary(this.isDarkTheme) : AppColors.textTertiary(this.isDarkTheme))
+        .backgroundColor(this.feedbackScore > 0 ? AppColors.primary(this.isDarkTheme) : AppColors.group(this.isDarkTheme))
+        .borderRadius(AppSpace.XS).enabled(this.feedbackScore > 0)
+        .onClick((): void => { this.submitFeedback(); })
+    }.width('88%').padding(AppSpace.LG).backgroundColor(AppColors.card(this.isDarkTheme))
+      .border({ width: 1, color: AppColors.primary(this.isDarkTheme) }).borderRadius(AppSpace.XS)
+  }
+
   @Builder thinkingIndicator() {
     Row() {
       Blank()
@@ -271,7 +367,8 @@ export struct ChatPage {
   }
 
   build() {
-    Column() {
+    Stack() {
+      Column() {
         Column() {
           Text('助手').fontSize(AppFont.SIZE_TITLE).fontWeight(FontWeight.Bold)
             .fontColor(AppColors.textPrimary(this.isDarkTheme))
@@ -282,7 +379,13 @@ export struct ChatPage {
         Scroll(this.scroller) {
           Column({ space: AppSpace.MD }) {
             ForEach(this.messages, (message: ChatMessage) => {
-              if (!message.isStreaming) ChatBubble({ message })
+              if (!message.isStreaming) {
+                ChatBubble({
+                  message,
+                  onSpeak: (text: string): void => { this.speakResponse(text); },
+                  onRate: (rated: ChatMessage): void => { this.openFeedback(rated); }
+                })
+              }
             }, (message: ChatMessage) => `${message.id}_${message.isStreaming ? 1 : 0}`)
             if (this.showThinking) this.thinkingIndicator()
             Column().height(AppSpace.LG)
@@ -337,6 +440,12 @@ export struct ChatPage {
         .padding({ left: AppSpace.PAGE_PADDING, right: AppSpace.PAGE_PADDING, top: AppSpace.SM, bottom: AppSpace.SM })
         .backgroundColor(AppColors.card(this.isDarkTheme))
         .border({ width: { top: 1 }, color: AppColors.divider(this.isDarkTheme) })
-    }.width('100%').height('100%').backgroundColor(AppColors.page(this.isDarkTheme))
+      }.width('100%').height('100%').backgroundColor(AppColors.page(this.isDarkTheme))
+      if (this.feedbackVisible) {
+        Column() { this.feedbackDialog() }
+          .width('100%').height('100%').justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
+          .backgroundColor('#99000000')
+      }
+    }.width('100%').height('100%')
   }
 }

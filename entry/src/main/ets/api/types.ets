@@ -5,7 +5,8 @@ export enum DeviceType {
   DOOR = 'door',
   LIGHT = 'light',
   ALARM = 'alarm',
-  CURTAIN = 'curtain'
+  CURTAIN = 'curtain',
+  EXHAUST = 'exhaust'
 }
 
 export enum DeviceStatus {
@@ -25,6 +26,8 @@ export interface Device {
   isOn: boolean;
   mode?: string;
   online: boolean;
+  primaryUnit?: string;
+  updatedAt?: string;
 }
 
 export interface ControlParams {
@@ -32,6 +35,7 @@ export interface ControlParams {
   mode?: string;
   direction?: number;
   speed?: number;
+  fanSpeed?: string;
 }
 
 export enum SensorType {
@@ -39,7 +43,8 @@ export enum SensorType {
   HUMIDITY = 'humidity',
   SMOKE = 'smoke',
   HEAT = 'heat',
-  ALARM = 'alarm'
+  ALARM = 'alarm',
+  AIR_QUALITY = 'air_quality'
 }
 
 export enum SensorGroup {
@@ -107,6 +112,28 @@ export interface OperationRecord {
   message: string;
 }
 
+export interface SecurityEvent {
+  id: string;
+  source: string;
+  room: string;
+  content: string;
+  level: 'info' | 'warning' | 'danger';
+  timestamp: number;
+}
+
+export interface Scene {
+  id: string;
+  name: string;
+  deviceCount: number;
+  allowed: boolean;
+}
+
+export interface ApiActionResult {
+  success: boolean;
+  message: string;
+  offline: boolean;
+}
+
 export interface DeviceOnlineRate { total: number; online: number; offline: number; rate: number; }
 export interface MetricValue { value: number | null; unit: string; online: boolean; is_alert: boolean; threshold: number; }
 export interface KitchenSmoke { smoke_level: number | null; smoke_alarm: boolean | null; online: boolean; description: string | null; }
@@ -135,7 +162,70 @@ export interface Stats {
 }
 
 export enum ChatRole { USER = 'user', ASSISTANT = 'assistant' }
-export interface ChatMessage { id: string; role: ChatRole; content: string; timestamp: number; isStreaming?: boolean; }
+
+// 图表数据类型（ECharts兼容）
+export interface ChartSeries {
+  name?: string;
+  type: string;
+  smooth?: boolean;
+  areaStyle?: Record<string, Object>;
+  data: (number | string)[];
+  radius?: string[];
+}
+
+export interface ChartAxis {
+  type: string;
+  data: string[];
+}
+
+export interface RadarIndicator {
+  name: string;
+  max: number;
+}
+
+export interface ChartRadar {
+  indicator: RadarIndicator[];
+}
+
+export interface ChartConfig {
+  id: string;
+  title: string;
+  type: string; // bar | line | pie | gauge | radar
+  xAxis?: ChartAxis;
+  series: ChartSeries[];
+  data?: Record<string, Object>; // gauge类型
+  radar?: ChartRadar; // radar类型
+}
+
+export interface ChartData {
+  chart_type: string;
+  keyword: string;
+  kimi_used: boolean;
+  days: number;
+  charts: ChartConfig[];
+}
+
+export interface ChatMessage {
+  id: string;
+  role: ChatRole;
+  content: string;
+  timestamp: number;
+  isStreaming?: boolean;
+  chartData?: ChartData;
+  ttsAudio?: string;
+  imageUrl?: string;
+  isError?: boolean;
+  sceneName?: string;
+  actions?: ChatAction[];
+  feedbackScore?: number;
+}
+export interface ChatAction {
+  deviceId: string;
+  deviceName: string;
+  action: string;
+  success: boolean;
+  value?: number;
+}
 export interface RagStats { exactCommands: number; documents: number; available: boolean; }
 export interface RouterDeviceParam { deviceId: string; }
 export interface RouterSensorParam { sensorId: string; }
